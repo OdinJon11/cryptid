@@ -12,29 +12,20 @@ import { DIDDocument, ServiceEndpoint } from 'did-resolver';
 import { resolve } from '@identity.com/sol-did-client';
 import { didToDefaultDOASigner, headNonEmpty } from '../lib/util';
 import { NonEmptyArray } from '../types/lang';
+import {ControlledCryptid} from "./controlledCryptid";
+import {AbstractCryptid} from "./abstractCryptid";
 
-export class SimpleCryptid implements Cryptid {
-  private options: CryptidOptions;
-
+export class SimpleCryptid extends AbstractCryptid {
   constructor(
-    private did: string,
+    did: string,
     private signer: Signer,
     options: CryptidOptions
   ) {
-    // combine default options and user-specified options
-    // note - if nested options are added, this may need to be changed to a deep merge
-    this.options = {
-      ...DEFAULT_CRYPTID_OPTIONS,
-      ...options,
-    };
+    super(did, options);
   }
 
-  document(): Promise<DIDDocument> {
-    return resolve(this.did);
-  }
-
-  address(): Promise<PublicKey> {
-    return didToDefaultDOASigner(this.did);
+  as(controlledDid: string): ControlledCryptid {
+    return new ControlledCryptid(controlledDid, this);
   }
 
   async sign(transaction: Transaction): Promise<NonEmptyArray<Transaction>> {
