@@ -1,9 +1,13 @@
 name: Programs-Cryptid-Signer
 on:
   push:
+    branches:
+      - master
     paths:
       - 'programs-cryptid-signer'
   pull_request:
+    branches:
+      - master
 jobs:
   program-lint:
     name: Format and lint the cryptid on-chain program on Rust ${{ matrix.rust }} and ${{ matrix.os }}
