@@ -345,7 +345,7 @@ export default function PopupPage({opener}: { opener: Window }) {
         popRequest();
         throw new Error('onApprove: Not supported');
       case 'signTransaction':
-        if(await sendTransaction(payloads[0])) {
+        if (await sendTransaction(payloads[0])) {
           popRequest();
           opener.focus();
         } else {
@@ -543,12 +543,35 @@ export default function PopupPage({opener}: { opener: Window }) {
     : 0;
 
   const isPropose = request.method === 'proposeTransactions';
+  let payloadMeta: { failed: boolean | undefined, index: number, group: number, grouped: boolean }[] = [];
+
+  if (request.method === 'signAllTransactions') {
+    payloadMeta = request.params.transactions.map((t, i) => ({
+      failed: request.params.failed ? request.params.failed[i] : undefined,
+      group: i,
+      index: i,
+      grouped: false
+    }));
+  } else if (request.method === 'proposeTransactions') {
+    request.params.transactions.forEach((transactions, group) => {
+      transactions.transactions.forEach((transaction, index) => {
+        payloadMeta.push({
+          failed: undefined,
+          group,
+          index: index + 1,
+          grouped: transactions.transactions.length > 1
+        })
+      });
+    });
+  }
+
   return (
     <ApproveSignatureForm
       key={request.id}
       autoApprove={autoApprove}
       origin={origin}
       payloads={payloads}
+      payloadMeta={payloadMeta}
       messageDisplay={messageDisplay}
       onApprove={onApprove}
       onReject={sendReject}
@@ -662,6 +685,7 @@ function ApproveConnectionForm({origin, onApprove, autoApprove}: {
 type ApproveSignerFormProps = {
   origin: string,
   payloads: (Buffer | Uint8Array)[],
+  payloadMeta: { failed: boolean | undefined, group: number, index: number, grouped: boolean }[],
   messageDisplay: 'tx' | 'utf8' | 'hex' | 'message',
   onApprove: () => void,
   onReject: () => void,
@@ -674,6 +698,7 @@ type ApproveSignerFormProps = {
 function ApproveSignatureForm({
                                 origin,
                                 payloads,
+                                payloadMeta,
                                 messageDisplay,
                                 onApprove,
                                 onReject,
@@ -699,6 +724,7 @@ function ApproveSignatureForm({
           autoApprove={autoApprove}
           origin={origin}
           messages={payloads.map(mapTransactionToMessageBuffer)}
+          messageMeta={payloadMeta}
           onApprove={onApprove}
           buttonRef={buttonRef}
           isLargeTransaction={isLargeTransaction}
