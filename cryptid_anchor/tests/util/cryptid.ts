@@ -7,7 +7,7 @@ import {
     CRYPTID_PROGRAM,
     TIME_DELAY_MIDDLEWARE_PROGRAM
 } from "./constants";
-import {InstructionData, TransactionAccountMeta} from "./types";
+import {InstructionData, TransactionAccountMeta} from "@identity.com/cryptid-core";
 import BN from "bn.js";
 import {Program} from "@project-serum/anchor";
 import {Cryptid} from "@identity.com/cryptid-idl";
