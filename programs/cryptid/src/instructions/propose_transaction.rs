@@ -1,3 +1,4 @@
+use crate::error::CryptidError;
 use crate::instructions::util::{resolve_by_index, verify_keys, AllAccounts};
 use crate::state::abbreviated_instruction_data::AbbreviatedInstructionData;
 use crate::state::cryptid_account::CryptidAccount;
@@ -18,6 +19,8 @@ cryptid_account_bump: u8,
 cryptid_account_index: u32,
 /// The bump seed for the Did Account
 did_account_bump: u8,
+/// The state in which to create the transaction
+state: TransactionState,
 /// The instructions to execute
 instructions: Vec<AbbreviatedInstructionData>,
 num_accounts: u8,
@@ -26,7 +29,7 @@ pub struct ProposeTransaction<'info> {
     /// The Cryptid instance that can execute the transaction.
     /// CHECK: Cryptid Account can be generative and non-generative
     #[account(
-        // TODO: Verification dones in instruction body. Move back with Anchor generator
+        // TODO: Verification done in instruction body. Move back with Anchor generator
         // seeds = [CryptidAccount::SEED_PREFIX, did_program.key().as_ref(), did.key().as_ref(), cryptid_account_index.to_le_bytes().as_ref()],
         // bump = cryptid_account_bump
     )]
@@ -54,9 +57,6 @@ pub struct ProposeTransaction<'info> {
 }
 
 /// Collect all accounts as a single vector so that they can be referenced by index by instructions
-// TODO: Note - I initially wanted to use some crate to iterate over a struct's fields, so I could define
-// this for all Contexts automatically, but failed. We could either leave it like this or try again.
-// Once decided, remove this comment.
 impl<'a, 'b, 'c, 'info> AllAccounts<'a, 'b, 'c, 'info>
     for Context<'a, 'b, 'c, 'info, ProposeTransaction<'info>>
 {
@@ -86,6 +86,7 @@ pub fn propose_transaction<'a, 'b, 'c, 'info>(
     cryptid_account_bump: u8,
     cryptid_account_index: u32,
     did_account_bump: u8,
+    state: TransactionState,
     instructions: Vec<AbbreviatedInstructionData>,
 ) -> Result<()> {
     // convert the controller chain (an array of account indices) into an array of accounts
@@ -120,13 +121,6 @@ pub fn propose_transaction<'a, 'b, 'c, 'info>(
         cryptid_account_bump,
     )?;
 
-    ctx.accounts.transaction_account.did = *ctx.accounts.did.key;
-    ctx.accounts.transaction_account.instructions = instructions;
-    ctx.accounts.transaction_account.cryptid_account = *ctx.accounts.cryptid_account.key;
-    ctx.accounts.transaction_account.approved_middleware = None;
-    // Extending transactions is not yet supported, so transactions are initialised in Ready state
-    ctx.accounts.transaction_account.state = TransactionState::Ready;
-
     // Accounts stored into the transaction account are referenced by
     // the abbreviated instruction data by index
     // The same accounts must be passed, in the correct order, to the ExecuteTransaction instruction
@@ -134,18 +128,29 @@ pub fn propose_transaction<'a, 'b, 'c, 'info>(
     //
     // Execute Transaction Accounts:
     // 0 - cryptid account
-    // 1 - did*
-    // 2 - did program*
-    // 3 - signer*
+    // 1 - did
+    // 2 - did program
+    // 3 - signer
     // ... remaining accounts
     //
-    // * These accounts are omitted from the Propose Transaction Accounts
     // Account indexes must reflect this, so the first entry
     // in the remaining accounts is referred to in the abbreviated instruction data as index 4,
     // despite being index 0 in the remaining accounts.
     // TODO validate that the account indices are all valid, given the above i.e. that no index exceeds remaining_accounts.length + 4
-    ctx.accounts.transaction_account.accounts =
-        ctx.remaining_accounts.iter().map(|a| *a.key).collect();
+    ctx.accounts.transaction_account.accounts = all_accounts.iter().map(|a| *a.key).collect();
+
+    ctx.accounts.transaction_account.did = *ctx.accounts.did.key;
+    ctx.accounts.transaction_account.instructions = instructions;
+    ctx.accounts.transaction_account.cryptid_account = *ctx.accounts.cryptid_account.key;
+    ctx.accounts.transaction_account.approved_middleware = None;
+
+    // we cannot initiate a transaction in executed state.
+    require_neq!(
+        state,
+        TransactionState::Executed,
+        CryptidError::InvalidTransactionState
+    );
+    ctx.accounts.transaction_account.state = state;
 
     Ok(())
 }
